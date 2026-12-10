@@ -150,7 +150,8 @@ export function HelpAssistant() {
   return (
     <>
       {/* no-print keeps this off POS receipts and any printed page. */}
-      <div className="no-print fixed z-[400]" style={{ right: pos.right, bottom: pos.bottom }}>
+      {/* Hidden on phones in POS: there it sat on top of Complete Sale / Paid. */}
+      <div className={`no-print fixed z-[400] ${pathname.startsWith("/pos") ? "max-md:hidden" : ""}`} style={{ right: pos.right, bottom: pos.bottom }}>
         <Button
           ref={dragBtnRef}
           onPointerDown={onDragPointerDown}
