@@ -3002,10 +3002,10 @@ function POSPage() {
       {/* Two-column layout */}
       <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
         {/* LEFT: items area (maximised) */}
-        <main className="relative flex-1 flex flex-col min-h-[55vh] md:min-h-0 bg-background overflow-hidden">
-          <div className="relative flex items-center gap-3 px-4 py-3 border-b bg-card no-print">
-            {/* Search / scan */}
-            <div className="relative flex-1 min-w-0 max-w-[560px]">
+        <main className="relative flex-1 flex flex-col min-h-[42vh] md:min-h-0 bg-background overflow-hidden">
+          <div className="relative flex flex-wrap md:flex-nowrap items-center gap-x-3 gap-y-2 px-2 py-2 md:px-4 md:py-3 border-b bg-card no-print">
+            {/* Search / scan — its own full-width row on phones */}
+            <div className="relative basis-full md:basis-auto flex-1 min-w-0 max-w-[560px]">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
               <Input
                 ref={searchRef}
@@ -3192,9 +3192,9 @@ function POSPage() {
             <table className="w-full text-sm border-collapse [&_td]:border [&_th]:border [&_td]:border-border [&_th]:border-border">
               <thead className="sticky top-0 z-10 bg-primary text-primary-foreground text-[11px] uppercase tracking-wide">
                 <tr>
-                  <th className="px-2 py-2 text-left w-16">{t('pos.item_no', 'Item No')}</th>
+                  <th className="hidden md:table-cell px-2 py-2 text-left w-16">{t('pos.item_no', 'Item No')}</th>
                   <th className="px-2 py-2 text-left">{t('pos.item_name', 'Item Name')}</th>
-                  <th className="px-2 py-2 text-right w-20">{t('pos.stock', 'Stock')}</th>
+                  <th className="hidden md:table-cell px-2 py-2 text-right w-20">{t('pos.stock', 'Stock')}</th>
                   {showCost && (
                     <th
                       className="px-2 py-2 text-right w-24 no-print"
@@ -3203,10 +3203,10 @@ function POSPage() {
                       {t('pos.p_rate', 'P.Rate')}
                     </th>
                   )}
-                  <th className="px-2 py-2 text-right w-32">{t('pos.unit_rate', 'Unit Rate')}</th>
-                  <th className="px-2 py-2 text-right w-28">{t('pos.qty', 'QTY')}</th>
-                  <th className="px-2 py-2 text-right w-32">{t('pos.discount', 'Discount')}</th>
-                  <th className="px-2 py-2 text-right w-36">{t('pos.amount', 'Amount')}</th>
+                  <th className="px-2 py-2 text-right w-20 md:w-32">{t('pos.unit_rate', 'Unit Rate')}</th>
+                  <th className="px-2 py-2 text-right w-14 md:w-28">{t('pos.qty', 'QTY')}</th>
+                  <th className="hidden md:table-cell px-2 py-2 text-right w-32">{t('pos.discount', 'Discount')}</th>
+                  <th className="px-2 py-2 text-right w-20 md:w-36">{t('pos.amount', 'Amount')}</th>
                   <th className="px-2 py-2 w-8 no-print"></th>
                 </tr>
               </thead>
@@ -3262,7 +3262,7 @@ function POSPage() {
                       onClick={() => setCartCursor(idx)}
                       className={`${zebra} hover:bg-amber-100/60 dark:hover:bg-muted/40 ${isCursor ? "ring-2 ring-inset ring-primary bg-primary/5" : ""}`}
                     >
-                      <td className="px-2 py-1 font-mono text-xs">{displayCode || "—"}</td>
+                      <td className="hidden md:table-cell px-2 py-1 font-mono text-xs">{displayCode || "—"}</td>
                       <td className="px-2 py-1">
                         <div className="flex items-center gap-2 min-w-0">
                           <div className="font-medium text-sm truncate min-w-0 flex-1">
@@ -3275,7 +3275,7 @@ function POSPage() {
                           </div>
                         )}
                       </td>
-                      <td className="px-2 py-1 text-right tabular-nums">
+                      <td className="hidden md:table-cell px-2 py-1 text-right tabular-nums">
                         {stockNum !== null ? (
                           <span
                             className={`text-sm font-semibold ${stockNum > 0 ? "text-foreground" : "text-destructive"}`}
@@ -3335,7 +3335,7 @@ function POSPage() {
                           }}
                         />
                       </td>
-                      <td className="p-0">
+                      <td className="hidden md:table-cell p-0">
                         <EditableNumCell
                           active={editing?.idx === idx && editing.field === "disc"}
                           value={it.disc}
