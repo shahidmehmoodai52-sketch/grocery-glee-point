@@ -15,7 +15,7 @@ export function RangeCalendar({
   from,
   to,
   onChange,
-  numberOfMonths = 2,
+  numberOfMonths = 1,
   className,
 }: {
   from?: Date;
