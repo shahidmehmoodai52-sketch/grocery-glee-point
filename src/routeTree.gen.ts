@@ -31,6 +31,7 @@ import { Route as AuthenticatedExpiryRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedImportRouteImport } from './routes/_authenticated/import'
 import { Route as AuthenticatedIntelligenceRouteImport } from './routes/_authenticated/intelligence'
 import { Route as AuthenticatedLibraryRouteImport } from './routes/_authenticated/library'
+import { Route as AuthenticatedOnlineOrdersRouteImport } from './routes/_authenticated/online-orders'
 import { Route as AuthenticatedOperationsRouteImport } from './routes/_authenticated/operations'
 import { Route as AuthenticatedPosRouteImport } from './routes/_authenticated/pos'
 import { Route as AuthenticatedProductsRouteImport } from './routes/_authenticated/products'
@@ -43,6 +44,7 @@ import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedShiftsRouteImport } from './routes/_authenticated/shifts'
 import { Route as AuthenticatedShopAdminRouteImport } from './routes/_authenticated/shop-admin'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
+import { Route as ShopCodeRouteImport } from './routes/shop.$code'
 import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
 import { Route as Char91DotmcpChar93InvokeToolToolRouteImport } from './routes/[.mcp]/invoke-tool/$tool'
 import { Route as AuthenticatedCustomersIndexRouteImport } from './routes/_authenticated/customers.index'
@@ -57,6 +59,7 @@ import { Route as AdminShopsIdRouteImport } from './routes/admin_.shops.$id'
 import { Route as AdminSupportSessionIdRouteImport } from './routes/admin_.support.$sessionId'
 import { Route as ApiOfflineLicenseActivateRouteImport } from './routes/api.offline-license.activate'
 import { Route as ApiOfflineLicenseRenewRouteImport } from './routes/api.offline-license.renew'
+import { Route as ApiShopManifestCodeRouteImport } from './routes/api.shop-manifest.$code'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -171,6 +174,12 @@ const AuthenticatedLibraryRoute = AuthenticatedLibraryRouteImport.update({
   path: '/library',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedOnlineOrdersRoute =
+  AuthenticatedOnlineOrdersRouteImport.update({
+    id: '/online-orders',
+    path: '/online-orders',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedOperationsRoute = AuthenticatedOperationsRouteImport.update({
   id: '/operations',
   path: '/operations',
@@ -232,6 +241,11 @@ const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
   id: '/users',
   path: '/users',
   getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const ShopCodeRoute = ShopCodeRouteImport.update({
+  id: '/shop/$code',
+  path: '/shop/$code',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const DotlovableOauthConsentRoute = DotlovableOauthConsentRouteImport.update({
   id: '/.lovable/oauth/consent',
@@ -312,6 +326,11 @@ const ApiOfflineLicenseRenewRoute = ApiOfflineLicenseRenewRouteImport.update({
   path: '/api/offline-license/renew',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiShopManifestCodeRoute = ApiShopManifestCodeRouteImport.update({
+  id: '/api/shop-manifest/$code',
+  path: '/api/shop-manifest/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -335,6 +354,7 @@ export interface FileRoutesByFullPath {
   '/import': typeof AuthenticatedImportRoute
   '/intelligence': typeof AuthenticatedIntelligenceRoute
   '/library': typeof AuthenticatedLibraryRoute
+  '/online-orders': typeof AuthenticatedOnlineOrdersRoute
   '/operations': typeof AuthenticatedOperationsRoute
   '/pos': typeof AuthenticatedPosRoute
   '/products': typeof AuthenticatedProductsRouteWithChildren
@@ -347,6 +367,7 @@ export interface FileRoutesByFullPath {
   '/shifts': typeof AuthenticatedShiftsRoute
   '/shop-admin': typeof AuthenticatedShopAdminRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/shop/$code': typeof ShopCodeRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/customers/$id': typeof AuthenticatedCustomersIdRoute
@@ -358,6 +379,7 @@ export interface FileRoutesByFullPath {
   '/admin/support/$sessionId': typeof AdminSupportSessionIdRoute
   '/api/offline-license/activate': typeof ApiOfflineLicenseActivateRoute
   '/api/offline-license/renew': typeof ApiOfflineLicenseRenewRoute
+  '/api/shop-manifest/$code': typeof ApiShopManifestCodeRoute
   '/customers/': typeof AuthenticatedCustomersIndexRoute
   '/stock-count/': typeof AuthenticatedStockCountIndexRoute
   '/suppliers/': typeof AuthenticatedSuppliersIndexRoute
@@ -384,6 +406,7 @@ export interface FileRoutesByTo {
   '/import': typeof AuthenticatedImportRoute
   '/intelligence': typeof AuthenticatedIntelligenceRoute
   '/library': typeof AuthenticatedLibraryRoute
+  '/online-orders': typeof AuthenticatedOnlineOrdersRoute
   '/operations': typeof AuthenticatedOperationsRoute
   '/pos': typeof AuthenticatedPosRoute
   '/products': typeof AuthenticatedProductsRouteWithChildren
@@ -396,6 +419,7 @@ export interface FileRoutesByTo {
   '/shifts': typeof AuthenticatedShiftsRoute
   '/shop-admin': typeof AuthenticatedShopAdminRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/shop/$code': typeof ShopCodeRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/customers/$id': typeof AuthenticatedCustomersIdRoute
@@ -407,6 +431,7 @@ export interface FileRoutesByTo {
   '/admin/support/$sessionId': typeof AdminSupportSessionIdRoute
   '/api/offline-license/activate': typeof ApiOfflineLicenseActivateRoute
   '/api/offline-license/renew': typeof ApiOfflineLicenseRenewRoute
+  '/api/shop-manifest/$code': typeof ApiShopManifestCodeRoute
   '/customers': typeof AuthenticatedCustomersIndexRoute
   '/stock-count': typeof AuthenticatedStockCountIndexRoute
   '/suppliers': typeof AuthenticatedSuppliersIndexRoute
@@ -435,6 +460,7 @@ export interface FileRoutesById {
   '/_authenticated/import': typeof AuthenticatedImportRoute
   '/_authenticated/intelligence': typeof AuthenticatedIntelligenceRoute
   '/_authenticated/library': typeof AuthenticatedLibraryRoute
+  '/_authenticated/online-orders': typeof AuthenticatedOnlineOrdersRoute
   '/_authenticated/operations': typeof AuthenticatedOperationsRoute
   '/_authenticated/pos': typeof AuthenticatedPosRoute
   '/_authenticated/products': typeof AuthenticatedProductsRouteWithChildren
@@ -447,6 +473,7 @@ export interface FileRoutesById {
   '/_authenticated/shifts': typeof AuthenticatedShiftsRoute
   '/_authenticated/shop-admin': typeof AuthenticatedShopAdminRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
+  '/shop/$code': typeof ShopCodeRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/_authenticated/customers/$id': typeof AuthenticatedCustomersIdRoute
@@ -458,6 +485,7 @@ export interface FileRoutesById {
   '/admin_/support/$sessionId': typeof AdminSupportSessionIdRoute
   '/api/offline-license/activate': typeof ApiOfflineLicenseActivateRoute
   '/api/offline-license/renew': typeof ApiOfflineLicenseRenewRoute
+  '/api/shop-manifest/$code': typeof ApiShopManifestCodeRoute
   '/_authenticated/customers/': typeof AuthenticatedCustomersIndexRoute
   '/_authenticated/stock-count/': typeof AuthenticatedStockCountIndexRoute
   '/_authenticated/suppliers/': typeof AuthenticatedSuppliersIndexRoute
@@ -486,6 +514,7 @@ export interface FileRouteTypes {
     | '/import'
     | '/intelligence'
     | '/library'
+    | '/online-orders'
     | '/operations'
     | '/pos'
     | '/products'
@@ -498,6 +527,7 @@ export interface FileRouteTypes {
     | '/shifts'
     | '/shop-admin'
     | '/users'
+    | '/shop/$code'
     | '/.lovable/oauth/consent'
     | '/.mcp/invoke-tool/$tool'
     | '/customers/$id'
@@ -509,6 +539,7 @@ export interface FileRouteTypes {
     | '/admin/support/$sessionId'
     | '/api/offline-license/activate'
     | '/api/offline-license/renew'
+    | '/api/shop-manifest/$code'
     | '/customers/'
     | '/stock-count/'
     | '/suppliers/'
@@ -535,6 +566,7 @@ export interface FileRouteTypes {
     | '/import'
     | '/intelligence'
     | '/library'
+    | '/online-orders'
     | '/operations'
     | '/pos'
     | '/products'
@@ -547,6 +579,7 @@ export interface FileRouteTypes {
     | '/shifts'
     | '/shop-admin'
     | '/users'
+    | '/shop/$code'
     | '/.lovable/oauth/consent'
     | '/.mcp/invoke-tool/$tool'
     | '/customers/$id'
@@ -558,6 +591,7 @@ export interface FileRouteTypes {
     | '/admin/support/$sessionId'
     | '/api/offline-license/activate'
     | '/api/offline-license/renew'
+    | '/api/shop-manifest/$code'
     | '/customers'
     | '/stock-count'
     | '/suppliers'
@@ -585,6 +619,7 @@ export interface FileRouteTypes {
     | '/_authenticated/import'
     | '/_authenticated/intelligence'
     | '/_authenticated/library'
+    | '/_authenticated/online-orders'
     | '/_authenticated/operations'
     | '/_authenticated/pos'
     | '/_authenticated/products'
@@ -597,6 +632,7 @@ export interface FileRouteTypes {
     | '/_authenticated/shifts'
     | '/_authenticated/shop-admin'
     | '/_authenticated/users'
+    | '/shop/$code'
     | '/.lovable/oauth/consent'
     | '/.mcp/invoke-tool/$tool'
     | '/_authenticated/customers/$id'
@@ -608,6 +644,7 @@ export interface FileRouteTypes {
     | '/admin_/support/$sessionId'
     | '/api/offline-license/activate'
     | '/api/offline-license/renew'
+    | '/api/shop-manifest/$code'
     | '/_authenticated/customers/'
     | '/_authenticated/stock-count/'
     | '/_authenticated/suppliers/'
@@ -626,12 +663,14 @@ export interface RootRouteChildren {
   TermsOfUseRoute: typeof TermsOfUseRoute
   Char91DotmcpChar93ListToolsRoute: typeof Char91DotmcpChar93ListToolsRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  ShopCodeRoute: typeof ShopCodeRoute
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
   Char91DotmcpChar93InvokeToolToolRoute: typeof Char91DotmcpChar93InvokeToolToolRoute
   AdminShopsIdRoute: typeof AdminShopsIdRoute
   AdminSupportSessionIdRoute: typeof AdminSupportSessionIdRoute
   ApiOfflineLicenseActivateRoute: typeof ApiOfflineLicenseActivateRoute
   ApiOfflineLicenseRenewRoute: typeof ApiOfflineLicenseRenewRoute
+  ApiShopManifestCodeRoute: typeof ApiShopManifestCodeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -790,6 +829,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedLibraryRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/online-orders': {
+      id: '/_authenticated/online-orders'
+      path: '/online-orders'
+      fullPath: '/online-orders'
+      preLoaderRoute: typeof AuthenticatedOnlineOrdersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/operations': {
       id: '/_authenticated/operations'
       path: '/operations'
@@ -873,6 +919,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/users'
       preLoaderRoute: typeof AuthenticatedUsersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/shop/$code': {
+      id: '/shop/$code'
+      path: '/shop/$code'
+      fullPath: '/shop/$code'
+      preLoaderRoute: typeof ShopCodeRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/.lovable/oauth/consent': {
       id: '/.lovable/oauth/consent'
@@ -972,6 +1025,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOfflineLicenseRenewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/shop-manifest/$code': {
+      id: '/api/shop-manifest/$code'
+      path: '/api/shop-manifest/$code'
+      fullPath: '/api/shop-manifest/$code'
+      preLoaderRoute: typeof ApiShopManifestCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -999,6 +1059,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedImportRoute: typeof AuthenticatedImportRoute
   AuthenticatedIntelligenceRoute: typeof AuthenticatedIntelligenceRoute
   AuthenticatedLibraryRoute: typeof AuthenticatedLibraryRoute
+  AuthenticatedOnlineOrdersRoute: typeof AuthenticatedOnlineOrdersRoute
   AuthenticatedOperationsRoute: typeof AuthenticatedOperationsRoute
   AuthenticatedPosRoute: typeof AuthenticatedPosRoute
   AuthenticatedProductsRoute: typeof AuthenticatedProductsRouteWithChildren
@@ -1031,6 +1092,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedImportRoute: AuthenticatedImportRoute,
   AuthenticatedIntelligenceRoute: AuthenticatedIntelligenceRoute,
   AuthenticatedLibraryRoute: AuthenticatedLibraryRoute,
+  AuthenticatedOnlineOrdersRoute: AuthenticatedOnlineOrdersRoute,
   AuthenticatedOperationsRoute: AuthenticatedOperationsRoute,
   AuthenticatedPosRoute: AuthenticatedPosRoute,
   AuthenticatedProductsRoute: AuthenticatedProductsRouteWithChildren,
@@ -1069,12 +1131,14 @@ const rootRouteChildren: RootRouteChildren = {
   Char91DotmcpChar93ListToolsRoute: Char91DotmcpChar93ListToolsRoute,
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
+  ShopCodeRoute: ShopCodeRoute,
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
   Char91DotmcpChar93InvokeToolToolRoute: Char91DotmcpChar93InvokeToolToolRoute,
   AdminShopsIdRoute: AdminShopsIdRoute,
   AdminSupportSessionIdRoute: AdminSupportSessionIdRoute,
   ApiOfflineLicenseActivateRoute: ApiOfflineLicenseActivateRoute,
   ApiOfflineLicenseRenewRoute: ApiOfflineLicenseRenewRoute,
+  ApiShopManifestCodeRoute: ApiShopManifestCodeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

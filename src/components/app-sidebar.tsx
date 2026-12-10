@@ -1,7 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import {
-  LayoutDashboard, ShoppingCart, Package, Users, Truck, ClipboardList, Receipt,
+  LayoutDashboard, ShoppingCart, Package, Users, Truck, ClipboardList, Receipt, Bike,
   BarChart3, Settings, LogOut, Undo2, RotateCcw, Wallet, Upload, HardDriveDownload, UserCog, ClipboardCheck, CalendarClock, Brain, Clock, Library, ShieldCheck, Box, Coins, Scale, Barcode,
 } from "lucide-react";
 
@@ -38,6 +38,7 @@ const groups: { labelKey: string; label: string; items: Item[] }[] = [
     labelKey: "common.group_transactions", label: "Transactions",
     items: [
       { titleKey: "common.sales", title: "Sales", url: "/sales", icon: Receipt, perm: "sales" },
+      { titleKey: "common.online_orders", title: "Online orders", url: "/online-orders", icon: Bike, perm: "sales" },
       { titleKey: "common.sale_returns", title: "Sale returns", url: "/sale-returns", icon: Undo2, perm: "sale-returns" },
       { titleKey: "common.purchases", title: "Purchases", url: "/purchases", icon: ClipboardList, perm: "purchases" },
       { titleKey: "common.purchase_returns", title: "Purchase returns", url: "/purchase-returns", icon: RotateCcw, perm: "purchase-returns" },
