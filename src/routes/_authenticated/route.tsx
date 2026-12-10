@@ -7,6 +7,7 @@ import { LogOut, AlertTriangle } from "lucide-react";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { Toaster } from "@/components/ui/sonner";
+import { OnlineOrdersAlert } from "@/components/online-orders-alert";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -131,6 +132,7 @@ function Layout() {
               <SidebarTrigger />
               <AyatTicker />
               <LowStockButton />
+              <OnlineOrdersAlert />
               <LanguageSelect className="mr-1" />
               <OfflineStatusBadge className="mr-1" />
               <Button variant="outline" size="sm" onClick={() => handleSignOut(false)} className="gap-2">

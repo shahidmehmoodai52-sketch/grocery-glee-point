@@ -115,8 +115,11 @@ export const Route = createFileRoute("/_authenticated/pos")({
   // Lets other pages (the customer ledger) deep-link straight into editing
   // one invoice — /pos?edit=<sale id> — in the same "✎ Edit" tab the
   // Reprint dialog's Edit button opens, instead of duplicating the cart.
-  validateSearch: (s: Record<string, unknown>): { edit?: string } => ({
+  // /pos?online=<online order id> (from Online orders) opens that order in
+  // a new tab ready to bill.
+  validateSearch: (s: Record<string, unknown>): { edit?: string; online?: string } => ({
     edit: typeof s.edit === "string" ? s.edit : undefined,
+    online: typeof s.online === "string" ? s.online : undefined,
   }),
   component: POSRouteEntry,
 });
@@ -170,6 +173,8 @@ type Tab = {
   restored?: boolean;
   editing_sale_id?: string | null;
   editing_invoice_no?: string | null;
+  /** Online order this bill was opened from; linked to the sale on completion. */
+  online_order_id?: string | null;
 };
 
 const UNDO_REASONS = [
@@ -1801,6 +1806,68 @@ function POSPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editSaleParam]);
 
+  // /pos?online=<id> (from Online orders): open the order in a new tab with
+  // the customer's items at the price they were quoted, plus the delivery
+  // charge, so the cashier only has to take payment. Waits for the product
+  // catalog so lines carry their code/cost like any scanned item.
+  const onlineOrderParam = Route.useSearch().online;
+  const handledOnlineParamRef = useRef<string | null>(null);
+  const catalogReady = Object.keys(productById).length > 0;
+  useEffect(() => {
+    if (!onlineOrderParam || !catalogReady || handledOnlineParamRef.current === onlineOrderParam) return;
+    handledOnlineParamRef.current = onlineOrderParam;
+    void (async () => {
+      try {
+        const existing = tabs.find((tb) => tb.online_order_id === onlineOrderParam);
+        if (existing) {
+          setActive(existing.id);
+          return;
+        }
+        const { data: order, error } = await (supabase as any)
+          .from("online_orders")
+          .select("id, order_no, customer_name, phone, address, note, delivery_charge, sale_id, online_order_items(product_id, name, qty, price)")
+          .eq("id", onlineOrderParam)
+          .maybeSingle();
+        if (error) throw error;
+        if (!order) {
+          toast.error("Online order not found");
+          return;
+        }
+        if (order.sale_id) toast.warning(`${order.order_no} was already billed once`);
+        const items: CartItem[] = (order.online_order_items ?? []).map((i: any) => {
+          const p = i.product_id ? productById[i.product_id] : null;
+          return {
+            product_id: i.product_id ?? null,
+            code: p ? itemCodeForProduct(p) : "",
+            name: p?.name ?? i.name,
+            qty: Number(i.qty),
+            price: Number(i.price),
+            mrp: p ? Number(p.sell_price) : Number(i.price),
+            cost: p ? Number(p.cost_price) : 0,
+            disc_pct: 0,
+            tax_pct: 0,
+            disc: 0,
+          };
+        });
+        const t: Tab = {
+          ...newTab(tabs.length + 1),
+          name: `🛵 ${order.order_no}`,
+          items,
+          charge: Number(order.delivery_charge) || 0,
+          note: [`Online ${order.order_no}`, order.customer_name, order.phone, order.address, order.note].filter(Boolean).join(" | ").slice(0, 500),
+          online_order_id: order.id,
+        };
+        setTabs((ts) => [...ts, t]);
+        setActive(t.id);
+      } catch (e: any) {
+        toast.error(e?.message ?? "Could not load the online order");
+      } finally {
+        void navigateToPos({ to: "/pos", search: {}, replace: true });
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onlineOrderParam, catalogReady]);
+
   const openRestoredTab = (payload: any, fallbackInvoiceNo: string) => {
     const parsedPayments = parsePaymentMethod(payload?.payment_method, Number(payload?.paid ?? 0));
     const items: any[] = Array.isArray(payload?.items) ? payload.items : [];
@@ -2463,6 +2530,19 @@ function POSPage() {
           }
         : sale;
       setLastInvoice(patchedSale);
+      // Bill opened from an online order: link the order to its invoice.
+      // Offline sales get their server id only on sync, so skip those — the
+      // invoice note still carries the order number.
+      if (tab.online_order_id && patchedSale?.id && !offline) {
+        void (supabase as any)
+          .from("online_orders")
+          .update({ sale_id: patchedSale.id })
+          .eq("id", tab.online_order_id)
+          .then(({ error }: any) => {
+            if (error) console.warn("Could not link online order to sale", error);
+            else qc.invalidateQueries({ queryKey: ["online-orders"] });
+          });
+      }
       if (patchedSale?.id) {
         setUndoCandidate({
           sale_id: patchedSale.id,

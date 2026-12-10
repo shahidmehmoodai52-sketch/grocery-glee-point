@@ -86,7 +86,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
@@ -116,7 +116,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     ],
     links: [
       { rel: "icon", type: "image/png", href: "/favicon.png" },
-      { rel: "manifest", href: "/manifest.webmanifest" },
+      // A shop's online store (/shop/<code>) brings its own manifest so
+      // customers install the store, not the POS; the first manifest link wins.
+      ...(matches.some((m) => (m.routeId as string) === "/shop/$code") ? [] : [{ rel: "manifest", href: "/manifest.webmanifest" }]),
       { rel: "apple-touch-icon", href: "/favicon.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
@@ -178,6 +180,9 @@ function RootComponent() {
 
 
   useEffect(() => {
+    // Customers on a shop's online store never use the POS offline mode —
+    // don't register the service worker or start syncs on their phones.
+    if (window.location.pathname.startsWith("/shop/")) return;
     let disposed = false;
     let cleanup: (() => void) | undefined;
 
