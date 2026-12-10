@@ -99,6 +99,9 @@ function useCashAccounts() {
   });
 }
 
+/** What a ledger dialog just saved — lets the page offer a WhatsApp message. */
+export type LedgerSaved = { kind: "payment" | "discount"; amount: number; direction?: "in" | "out"; editing: boolean };
+
 export interface EditingPayment {
   id: string;
   amount: number;
@@ -119,7 +122,7 @@ export function AddPaymentDialog({
 }: {
   open: boolean; onOpenChange: (o: boolean) => void;
   party: Party; partyId: string; party_name?: string;
-  defaultAmount?: number; editing?: EditingPayment | null; onDone?: () => void;
+  defaultAmount?: number; editing?: EditingPayment | null; onDone?: (saved?: LedgerSaved) => void;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -232,7 +235,7 @@ export function AddPaymentDialog({
     toast.success(isEditing ? t('ledger.payment_updated', 'Payment updated') : t('ledger.payment_recorded', 'Payment recorded'));
     onOpenChange(false);
     qc.invalidateQueries();
-    onDone?.();
+    onDone?.({ kind: "payment", amount: Number(amount), direction: party === "customer" ? direction : undefined, editing: isEditing });
   };
 
   const remove = async () => {
@@ -333,7 +336,7 @@ export function AddDiscountDialog({
 }: {
   open: boolean; onOpenChange: (o: boolean) => void;
   party: Party; partyId: string; party_name?: string;
-  defaultAmount?: number; editing?: EditingPayment | null; onDone?: () => void;
+  defaultAmount?: number; editing?: EditingPayment | null; onDone?: (saved?: LedgerSaved) => void;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -395,7 +398,7 @@ export function AddDiscountDialog({
     toast.success(isEditing ? t('ledger.discount_updated', 'Discount updated') : t('ledger.discount_recorded', 'Discount recorded'));
     onOpenChange(false);
     qc.invalidateQueries();
-    onDone?.();
+    onDone?.({ kind: "discount", amount: Number(amount), editing: isEditing });
   };
 
   const remove = async () => {

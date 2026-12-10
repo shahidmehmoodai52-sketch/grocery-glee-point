@@ -100,6 +100,8 @@ import { isOfflineNow } from "@/lib/offline/session";
 import { getLocalPrinterSettings } from "@/lib/offline/printer-settings";
 import { useBusinessType } from "@/hooks/use-tenant";
 import { CameraBarcodeScanner } from "@/components/camera-barcode-scanner";
+import { useCustomerWhatsApp } from "@/components/customer-whatsapp";
+import { ledgerMessage } from "@/lib/whatsapp";
 import { lazy, Suspense } from "react";
 
 // Lazy-loaded rather than a static top-level import: a static import would
@@ -710,6 +712,7 @@ function POSPage() {
 
   const [scanFlash, setScanFlash] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const customerWa = useCustomerWhatsApp();
   const [undoReason, setUndoReason] = useState<string>(UNDO_REASONS[0]);
   const [undoReasonNote, setUndoReasonNote] = useState<string>("");
   const [quickAddCustomerOpen, setQuickAddCustomerOpen] = useState(false);
@@ -2575,6 +2578,48 @@ function POSPage() {
           duration: 5000,
         },
       );
+      // Sale on a customer's account: offer the ledger entry on WhatsApp.
+      // Their total balance is read back from the server (complete_sale has
+      // already updated it); offline, last known balance + this bill's due.
+      if (tab.customer_id && patchedSale && !tab.expense_person_id) {
+        const cid = tab.customer_id;
+        const billTotal = Number(patchedSale.total ?? 0);
+        const billPaid = Math.min(Number(tenderedAmount || 0), billTotal);
+        const fallback = {
+          name: customerRow?.name ?? "Customer",
+          phone: customerRow?.phone ?? null,
+          balance: Number(customerRow?.balance ?? 0) + (billTotal - billPaid),
+        };
+        const offer = (c: { name: string; phone: string | null; balance: number }) => {
+          const text = ledgerMessage({
+            kind: "sale",
+            shopName: settings?.store_name || "Our shop",
+            customerName: c.name,
+            sym: settings?.currency_symbol ?? "Rs",
+            amount: billTotal,
+            paid: billPaid,
+            ref: patchedSale.invoice_no,
+            date: new Date(),
+            balance: c.balance,
+          });
+          // Long enough to outlast the "Print receipt?" prompt, which
+          // blocks clicks on the page until it's answered.
+          toast(`WhatsApp bill to ${c.name}?`, {
+            duration: 20000,
+            action: { label: "WhatsApp", onClick: () => customerWa.send({ id: cid, name: c.name, phone: c.phone }, text) },
+          });
+        };
+        if (offline) offer(fallback);
+        else
+          void supabase
+            .from("customers")
+            .select("name, phone, balance")
+            .eq("id", cid)
+            .maybeSingle()
+            .then(({ data }) =>
+              offer(data ? { name: data.name, phone: data.phone, balance: Number(data.balance ?? 0) } : fallback),
+            );
+      }
       closeTab(active);
       // restored badge is cleared implicitly since tab is closed
       void 0;
@@ -3226,6 +3271,7 @@ function POSPage() {
                 <Camera className="h-5 w-5" />
               </Button>
             </div>
+            {customerWa.dialog}
             <CameraBarcodeScanner open={cameraOpen} onOpenChange={(o) => { setCameraOpen(o); if (!o) setTimeout(() => searchRef.current?.focus(), 50); }} onScan={handleCameraScan} />
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <ShoppingCart className="h-4 w-4 text-muted-foreground shrink-0" />

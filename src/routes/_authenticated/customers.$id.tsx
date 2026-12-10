@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Printer, TrendingUp, TrendingDown, Wallet, Receipt as ReceiptIcon, FileDown, Eye, Pencil, DollarSign, Plus, Save, Ban } from "lucide-react";
+import { ArrowLeft, Printer, TrendingUp, TrendingDown, Wallet, Receipt as ReceiptIcon, FileDown, Eye, Pencil, DollarSign, Plus, Save, Ban, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,7 +22,9 @@ import { buildLedgerPdf, type LedgerItem } from "@/lib/pdf-ledger";
 import { PRESETS, rangeFor, type DatePreset } from "@/lib/date-presets";
 import { beforeLocalDay, inLocalRange, previousMonthSummary } from "@/lib/ledger-period";
 import { Receipt, printReceipt, printDocument } from "@/components/receipt";
-import { AddPaymentDialog, AddDiscountDialog, EditEntryDialog, type LedgerEntity, type EditingPayment } from "@/components/ledger-dialogs";
+import { AddPaymentDialog, AddDiscountDialog, EditEntryDialog, type LedgerEntity, type EditingPayment, type LedgerSaved } from "@/components/ledger-dialogs";
+import { useCustomerWhatsApp } from "@/components/customer-whatsapp";
+import { ledgerMessage, type LedgerMessageKind } from "@/lib/whatsapp";
 import { summarizeCustomerLedger, buildLedgerEntries } from "@/lib/customer-ledger";
 
 export const Route = createFileRoute("/_authenticated/customers/$id")({ component: Page });
@@ -191,6 +193,41 @@ function Page() {
 
   let running = opening;
   const rows = filteredEntries.map((x) => { running += x.debit - x.credit; return { ...x, balance: running }; });
+
+  // WhatsApp: every ledger entry can be sent to the customer as a ready
+  // message (entry + their balance right after it); staff just press Send.
+  const wa = useCustomerWhatsApp();
+  // Balance over the whole ledger (not just the selected dates) — what the
+  // customer owes right now.
+  const currentBalance = initialOB + entries.reduce((s, x) => s + x.debit - x.credit, 0);
+  const waCustomer = customer ? { id, name: customer.name, phone: customer.phone } : null;
+  const shopName = settings?.store_name || "Our shop";
+  const sendRow = (x: Entry & { balance: number }) => {
+    if (!waCustomer) return;
+    const kind: LedgerMessageKind = x.type;
+    wa.send(waCustomer, ledgerMessage({
+      kind, shopName, customerName: waCustomer.name, sym,
+      amount: x.type === "sale" ? Number(x.data?.total ?? x.debit) : x.debit || x.credit,
+      paid: x.type === "sale" ? Number(x.data?.paid ?? 0) : undefined,
+      ref: x.type === "sale" || x.type === "return" ? x.ref : undefined,
+      date: x.date, balance: x.balance,
+    }));
+  };
+  const sendBalance = () => {
+    if (!waCustomer) return;
+    wa.send(waCustomer, ledgerMessage({ kind: "balance", shopName, customerName: waCustomer.name, sym, balance: currentBalance }));
+  };
+  // Right after a new payment/discount: offer to send it.
+  const offerWhatsApp = (saved?: LedgerSaved) => {
+    if (!saved || saved.editing || !waCustomer) return;
+    const kind: LedgerMessageKind = saved.kind === "discount" ? "discount" : saved.direction === "out" ? "cash_out" : "payment";
+    const delta = kind === "cash_out" ? saved.amount : -saved.amount;
+    const text = ledgerMessage({ kind, shopName, customerName: waCustomer.name, sym, amount: saved.amount, date: new Date(), balance: currentBalance + delta });
+    toast(`Send this to ${waCustomer.name} on WhatsApp?`, {
+      duration: 15000,
+      action: { label: "WhatsApp", onClick: () => wa.send(waCustomer, text) },
+    });
+  };
   const summary = useMemo(() => summarizeCustomerLedger({ openingBalance: opening, entries: filteredEntries }), [opening, filteredEntries]);
   const totalIn = summary.totalIn;
   const totalOut = summary.totalOut;
@@ -287,6 +324,9 @@ function Page() {
           <div><Label className="text-xs">{t('customers.to_label', 'To')}</Label><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9" /></div>
           <Button variant="outline" onClick={() => printDocument()}><Printer className="h-4 w-4 mr-2" />{t('common.print', 'Print')}</Button>
           <Button variant="outline" onClick={() => setPdfPrompt(true)}><FileDown className="h-4 w-4 mr-2" />{t('customers.pdf', 'PDF')}</Button>
+          <Button variant="outline" onClick={sendBalance} title={t('customers.whatsapp_balance', 'Send current balance on WhatsApp')}>
+            <MessageCircle className="h-4 w-4 mr-2 text-success" />{t('customers.whatsapp', 'WhatsApp')}
+          </Button>
           <Button variant="outline" onClick={() => { setEditingPayment(null); setPayDefault(Math.max(closing, 0)); setAddDiscountOpen(true); }}>
             <Plus className="h-4 w-4 mr-1" />{t('ledger.add_discount', 'Add discount')}
           </Button>
@@ -414,6 +454,9 @@ function Page() {
                 </TableCell>
                 <TableCell className="text-right no-print">
                   <div className="flex justify-end gap-1">
+                    <Button size="sm" variant="ghost" className="h-7 px-2" title={t('customers.whatsapp_entry', 'Send this entry on WhatsApp')} onClick={() => sendRow(x)}>
+                      <MessageCircle className="h-3.5 w-3.5 text-success" />
+                    </Button>
                     {x.type === "sale" && x.data && (
                       <>
                         <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setOpenInvoice({ ...x.data, customers: { name: customer?.name, phone: customer?.phone } })}>
@@ -504,13 +547,16 @@ function Page() {
         onOpenChange={(o) => { setAddPayOpen(o); if (!o) setEditingPayment(null); }}
         party="customer" partyId={id} party_name={customer?.name} defaultAmount={payDefault}
         editing={editingPayment}
+        onDone={offerWhatsApp}
       />
       <AddDiscountDialog
         open={addDiscountOpen}
         onOpenChange={(o) => { setAddDiscountOpen(o); if (!o) setEditingPayment(null); }}
         party="customer" partyId={id} party_name={customer?.name} defaultAmount={payDefault}
         editing={editingPayment}
+        onDone={offerWhatsApp}
       />
+      {wa.dialog}
       <EditEntryDialog open={!!editEntry} onOpenChange={(o) => !o && setEditEntry(null)} entity={editEntry?.entity ?? null} entry={editEntry?.entry ?? null} />
 
 
