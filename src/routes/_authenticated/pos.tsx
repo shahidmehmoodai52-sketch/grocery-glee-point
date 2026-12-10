@@ -26,6 +26,7 @@ import {
   Wallet,
   Check,
   ChevronsUpDown,
+  Camera,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -98,6 +99,7 @@ import { useTranslation } from "react-i18next";
 import { isOfflineNow } from "@/lib/offline/session";
 import { getLocalPrinterSettings } from "@/lib/offline/printer-settings";
 import { useBusinessType } from "@/hooks/use-tenant";
+import { CameraBarcodeScanner } from "@/components/camera-barcode-scanner";
 import { lazy, Suspense } from "react";
 
 // Lazy-loaded rather than a static top-level import: a static import would
@@ -702,6 +704,7 @@ function POSPage() {
   const lastMousePosRef = useRef<{ x: number; y: number } | null>(null);
 
   const [scanFlash, setScanFlash] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [undoReason, setUndoReason] = useState<string>(UNDO_REASONS[0]);
   const [undoReasonNote, setUndoReasonNote] = useState<string>("");
   const [quickAddCustomerOpen, setQuickAddCustomerOpen] = useState(false);
@@ -2897,6 +2900,22 @@ function POSPage() {
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
+
+  // Camera scanner (phone camera / PC webcam): same lookup order as a till
+  // scanner's Enter — exact barcode, then case-insensitive barcode/SKU. A code
+  // the till doesn't know closes the camera and goes to the usual
+  // "resolve on server / add new product" flow.
+  const handleCameraScan = (code: string): { ok: boolean; label: string } | void => {
+    const p = productByBarcode[code] ?? productByCodeLower[code.toLowerCase()];
+    if (p) {
+      addProduct(p);
+      triggerScanFlash();
+      return { ok: true, label: `✓ ${p.name}` };
+    }
+    setCameraOpen(false);
+    setTimeout(() => { void openQuickAddOrResolve(code); }, 150);
+  };
+
   return (
     <div className="min-h-full md:h-full flex flex-col md:overflow-hidden">
       <ShiftBanner />
@@ -3109,13 +3128,25 @@ function POSPage() {
                   }
                   void openQuickAddOrResolve(raw);
                 }}
-                className={`pl-12 h-14 text-base rounded-xl border-2 shadow-sm transition-all duration-300 ${
+                className={`pl-12 pr-14 h-14 text-base rounded-xl border-2 shadow-sm transition-all duration-300 ${
                   scanFlash
                     ? "border-success ring-4 ring-success/30 bg-success/5"
                     : "focus:border-primary"
                 }`}
               />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="absolute right-2 top-1/2 -translate-y-1/2 h-10 w-10 rounded-lg text-muted-foreground hover:text-primary"
+                title={t('pos.camera_scan', 'Scan with camera')}
+                aria-label={t('pos.camera_scan', 'Scan with camera')}
+                onClick={() => setCameraOpen(true)}
+              >
+                <Camera className="h-5 w-5" />
+              </Button>
             </div>
+            <CameraBarcodeScanner open={cameraOpen} onOpenChange={(o) => { setCameraOpen(o); if (!o) setTimeout(() => searchRef.current?.focus(), 50); }} onScan={handleCameraScan} />
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <ShoppingCart className="h-4 w-4 text-muted-foreground shrink-0" />
               <span className="text-sm font-semibold truncate">{tab.name}</span>
