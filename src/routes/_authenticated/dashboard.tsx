@@ -246,6 +246,35 @@ function Page() {
       ),
     enabled: !!detailKey && ["revenue", "invoices", "net", "profit", "credit"].includes(detailKey),
   });
+  // Credit sales with their customer, so the Credit sales card and its list
+  // say WHO owes the money (they only showed date/invoice/amount). Small
+  // query — credit invoices only — so it runs with the dashboard, not just
+  // when the list is opened.
+  const { data: creditRows = [] } = useQuery({
+    queryKey: ["dash-credit-sales", fromISO, toISO],
+    queryFn: () =>
+      offlineFirst<any[]>(
+        async () => {
+          const { data, error } = await supabase.from("sales")
+            .select("id,invoice_no,created_at,total,paid,customer_id,customers(name)")
+            .eq("status", "credit")
+            .gte("created_at", fromISO).lte("created_at", toISO)
+            .order("created_at", { ascending: false });
+          if (error) throw error;
+          return (data ?? []).map((s: any) => ({ ...s, customer_name: s.customers?.name ?? null }));
+        },
+        async () => {
+          const rows = (await offlineDb().sales.where("created_at").between(fromISO, toISO, true, true).toArray())
+            .filter((r: any) => r._deleted !== 1 && r.status === "credit")
+            .sort((a: any, b: any) => String(b.created_at).localeCompare(String(a.created_at)));
+          return Promise.all(rows.map(async (r: any) => ({
+            ...r,
+            customer_name: r.customer_id ? ((await offlineDb().customers.get(r.customer_id))?.name ?? null) : null,
+          })));
+        },
+      ),
+  });
+
   const { data: purchases = [] } = useQuery({
     queryKey: ["dash-purchases-detail", fromISO, toISO],
     queryFn: () =>
@@ -381,6 +410,22 @@ function Page() {
   const lowStockAgg = lowStock;
   const topItemsAgg = topItems;
 
+  // "Ali 1,200 · Bilal 500 +3": who owes the most this period, first names
+  // only so it fits on the card.
+  const creditWho = useMemo(() => {
+    const due = new Map<string, number>();
+    for (const r of creditRows as any[]) {
+      const left = Number(r.total || 0) - Number(r.paid || 0);
+      if (left <= 0) continue;
+      const short = String(r.customer_name || "Walk-in").trim().split(/\s+/)[0].slice(0, 12);
+      due.set(short, (due.get(short) ?? 0) + left);
+    }
+    const top = [...due].sort((a, b) => b[1] - a[1]);
+    if (!top.length) return "";
+    const shown = top.slice(0, 2).map(([n, v]) => `${n} ${fmtMoney(v, sym)}`).join(" · ");
+    return top.length > 2 ? `${shown} +${top.length - 2}` : shown;
+  }, [creditRows, sym]);
+
   const rangeLabel = preset === "custom"
     ? `${format(from, "MMM d")} – ${format(to, "MMM d, yyyy")}`
     : (PRESETS.find(p => p.key === preset)?.label ?? "Today");
@@ -395,8 +440,10 @@ function Page() {
           rows: sales.map((s:any)=>[fmtDateStr(s.created_at), displayPaymentMethod(s.payment_method)||"-", s.status||"-", fmtMoney(Number(s.total), sym)]),
           total: fmtMoney(revenue, sym) };
       case "credit":
-        return { title: `Credit sales · ${rangeLabel}`, cols: ["Date", "Invoice", "Status", "Total", "Paid"],
-          rows: sales.filter((s:any) => s.status === "credit").map((s:any)=>[fmtDateStr(s.created_at), s.invoice_no||"-", s.status||"-", fmtMoney(Number(s.total), sym), fmtMoney(Number(s.paid), sym)]),
+        return { title: `Credit sales · ${rangeLabel}`, cols: ["Date", "Invoice", "Customer", "Total", "Paid", "Due"],
+          rows: (creditRows as any[]).map((s:any)=>[fmtDateStr(s.created_at), s.invoice_no||"-", s.customer_name || "Walk-in", fmtMoney(Number(s.total), sym), fmtMoney(Number(s.paid), sym), fmtMoney(Number(s.total) - Number(s.paid), sym)]),
+          // Clicking a row opens that customer's ledger.
+          rowLinks: (creditRows as any[]).map((s:any) => s.customer_id ?? null),
           total: fmtMoney(creditSales, sym) };
       case "grossProfit":
         return { title: `Gross profit · ${rangeLabel}`, cols: ["Metric", "Amount"],
@@ -439,7 +486,7 @@ function Page() {
           total: fmtMoney(netRevenue, sym) };
     }
     return null;
-  }, [detailKey, sales, purchases, saleReturns, products, revenue, profit, purchTotal, returnsTotal, netRevenue, inventoryValueAgg, sym, rangeLabel, salesProfit, returnsLoss, incentiveTotal, expensesTotal, cogs, grossProfit, discountTotal]);
+  }, [detailKey, sales, creditRows, purchases, saleReturns, products, revenue, profit, purchTotal, returnsTotal, netRevenue, inventoryValueAgg, sym, rangeLabel, salesProfit, returnsLoss, incentiveTotal, expensesTotal, cogs, grossProfit, discountTotal]);
 
   return (
     <div className="p-6 space-y-6">
@@ -505,7 +552,7 @@ function Page() {
         />
         <Kpi onClick={() => setDetailKey("credit")}
           icon={CreditCard} label={t('dashboard.kpi_credit_sales', 'Credit sales')} value={fmtMoney(creditSales, sym)}
-          sub={t('dashboard.kpi_unpaid_portion', 'Unpaid portion')} tone="warning"
+          sub={creditWho || t('dashboard.kpi_unpaid_portion', 'Unpaid portion')} tone="warning"
         />
         <Kpi onClick={() => setDetailKey("returns")}
           icon={Undo2} label={t('dashboard.kpi_returns', 'Returns')} value={`- ${fmtMoney(returnsTotal, sym)}`}
@@ -687,11 +734,19 @@ function Page() {
                   <tr>{detail.cols.map((c) => <th key={c} className="text-left px-3 py-2 font-medium">{c}</th>)}</tr>
                 </thead>
                 <tbody>
-                  {detail.rows.map((r, i) => (
-                    <tr key={i} className="border-t">
+                  {detail.rows.map((r, i) => {
+                    const linkId = (detail as any).rowLinks?.[i] as string | null | undefined;
+                    return (
+                    <tr
+                      key={i}
+                      className={cn("border-t", linkId && "cursor-pointer hover:bg-muted/60")}
+                      title={linkId ? "Open customer ledger" : undefined}
+                      onClick={linkId ? () => { setDetailKey(null); navigate({ to: "/customers/$id", params: { id: linkId } }); } : undefined}
+                    >
                       {r.map((cell, j) => <td key={j} className="px-3 py-2">{cell}</td>)}
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             ) : (
