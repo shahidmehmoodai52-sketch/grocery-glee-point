@@ -50,9 +50,14 @@ export function OnlineOrdersAlert() {
       if (error) return null; // table not there yet / offline — feature stays hidden
       return data as { enabled: boolean } | null;
     },
-    staleTime: 5 * 60_000,
+    // Re-checked every 2 minutes so a till that was already open when the
+    // owner switched the store on (from another screen or device) starts
+    // ringing for orders without anyone having to refresh it.
+    staleTime: 60_000,
+    refetchInterval: 2 * 60_000,
     retry: false,
   });
+  const storeOn = !!enabledQ.data?.enabled;
   const pendingQ = useQuery({
     queryKey: ["online-orders", "new-count"],
     queryFn: async () => {
@@ -63,11 +68,13 @@ export function OnlineOrdersAlert() {
       if (error) return 0;
       return count ?? 0;
     },
-    // Realtime is the main signal; the poll covers a dropped socket.
+    // Realtime is the main signal; the poll covers a dropped socket. Shops
+    // that never switched the store on don't poll at all.
+    enabled: storeOn,
     refetchInterval: 60_000,
     retry: false,
   });
-  const active = !!enabledQ.data?.enabled || (pendingQ.data ?? 0) > 0;
+  const active = storeOn;
 
   useEffect(() => {
     if (!active) return;
