@@ -175,6 +175,9 @@ type Tab = {
   restored?: boolean;
   editing_sale_id?: string | null;
   editing_invoice_no?: string | null;
+  /** Original date of the invoice being edited — the edited bill is printed
+   *  with it, not with today's date (edit_sale never moves the sale). */
+  editing_created_at?: string | null;
   /** Online order this bill was opened from; linked to the sale on completion. */
   online_order_id?: string | null;
 };
@@ -1711,6 +1714,7 @@ function POSPage() {
       restored: !isEdit,
       editing_sale_id: payload.editing_sale_id ?? null,
       editing_invoice_no: payload.editing_invoice_no ?? null,
+      editing_created_at: payload.editing_created_at ?? null,
     };
     setTabs((ts) => [...ts, restored]);
     setActive(restored.id);
@@ -1751,6 +1755,7 @@ function POSPage() {
       note: sale.note ?? "",
       editing_sale_id: sale.id,
       editing_invoice_no: sale.invoice_no,
+      editing_created_at: sale.created_at ?? null,
     };
     setTabs((ts) => [...ts, editTab]);
     setActive(editTab.id);
@@ -1967,6 +1972,7 @@ function POSPage() {
         label: tab.name,
         editing_sale_id: tab.editing_sale_id ?? null,
         editing_invoice_no: tab.editing_invoice_no ?? null,
+        editing_created_at: tab.editing_created_at ?? null,
       };
       const label = tab.editing_sale_id ? `✎ Edit ${tab.editing_invoice_no ?? tab.name}` : tab.name;
       const args = {
@@ -2303,7 +2309,7 @@ function POSPage() {
             const editedInvoice = {
               id: saleId,
               invoice_no: tab.editing_invoice_no ?? undefined,
-              created_at: nowIso,
+              created_at: tab.editing_created_at ?? nowIso,
               customer_id: tab.customer_id ?? null,
               customers: customerRowEdit ? { name: customerRowEdit.name } : null,
               expense_person_id: tab.expense_person_id ?? null,
@@ -2405,7 +2411,7 @@ function POSPage() {
           const editedInvoice = {
             id: tab.editing_sale_id,
             invoice_no: tab.editing_invoice_no ?? undefined,
-            created_at: new Date().toISOString(),
+            created_at: tab.editing_created_at ?? new Date().toISOString(),
             customer_id: tab.customer_id ?? null,
             customers: customerRowEdit ? { name: customerRowEdit.name } : null,
             expense_person_id: tab.expense_person_id ?? null,
