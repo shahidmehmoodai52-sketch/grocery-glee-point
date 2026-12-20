@@ -25,7 +25,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { RangeCalendar } from "@/components/range-calendar";
 import { CalendarIcon } from "lucide-react";
-import { PRESETS, rangeFor, localDateStr, localDayStartIso, localDayEndIso, type DatePreset } from "@/lib/date-presets";
+import { PRESETS, rangeFor, localDateStr, localDayStartIso, localDayEndIso, timestampForDay, type DatePreset } from "@/lib/date-presets";
 import { cn } from "@/lib/utils";
 import { fetchAll } from "@/lib/supabase-page";
 
@@ -206,6 +206,7 @@ function Page() {
 
   const [txOpen, setTxOpen] = useState(false);
   const [editingTxId, setEditingTxId] = useState<string | null>(null);
+  const [editingTxCreatedAt, setEditingTxCreatedAt] = useState<string | null>(null);
   const [txForm, setTxForm] = useState<any>({ ...emptyTx });
 
   const [tfOpen, setTfOpen] = useState(false);
@@ -557,6 +558,7 @@ function Page() {
   };
   const openTxEdit = (t: Tx) => {
     setEditingTxId(t.id);
+    setEditingTxCreatedAt(t.created_at ?? null);
     setTxForm({
       account_id: t.account_id, direction: t.direction, amount: Number(t.amount),
       occurred_on: t.occurred_on, category: t.category, reference: t.reference ?? "", notes: t.notes ?? "",
@@ -567,11 +569,17 @@ function Page() {
   const saveTx = async () => {
     if (!txForm.account_id) { toast.error(t('cash_flow.toast_choose_account', 'Choose an account')); return; }
     if (!txForm.amount || Number(txForm.amount) <= 0) { toast.error(t('cash_flow.toast_amount_gt_zero', 'Amount must be greater than zero')); return; }
+    const occurredOn = txForm.occurred_on || today();
+    // The ledger lists, filters and balances by created_at: an entry dated
+    // the 15th but added on the 20th must carry a 15th timestamp, or it
+    // shows the 15th's date while sitting among the 20th's entries.
+    const createdAt = timestampForDay(occurredOn, editingTxId ? editingTxCreatedAt : null);
     const payload = {
       account_id: txForm.account_id,
       direction: txForm.direction,
       amount: Number(txForm.amount),
-      occurred_on: txForm.occurred_on || today(),
+      occurred_on: occurredOn,
+      ...(createdAt ? { created_at: createdAt } : {}),
       category: txForm.category || "other",
       reference: txForm.reference || null,
       notes: txForm.notes || null,
@@ -637,9 +645,12 @@ function Page() {
       const to = await materializeAccount(tfForm.to_id);
       if (!from || !to) { toast.error(t('cash_flow.toast_could_not_resolve_accounts', 'Could not resolve accounts')); return; }
       const groupId = (crypto as any).randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+      const tfDay = tfForm.occurred_on || today();
+      const tfCreated = timestampForDay(tfDay);
+      const stamp = tfCreated ? { created_at: tfCreated } : {};
       const rows = [
-        { account_id: from.id, direction: "out", amount: amt, occurred_on: tfForm.occurred_on || today(), category: "transfer", notes: tfForm.notes || null, transfer_group_id: groupId },
-        { account_id: to.id, direction: "in", amount: amt, occurred_on: tfForm.occurred_on || today(), category: "transfer", notes: tfForm.notes || null, transfer_group_id: groupId },
+        { account_id: from.id, direction: "out", amount: amt, occurred_on: tfDay, category: "transfer", notes: tfForm.notes || null, transfer_group_id: groupId, ...stamp },
+        { account_id: to.id, direction: "in", amount: amt, occurred_on: tfDay, category: "transfer", notes: tfForm.notes || null, transfer_group_id: groupId, ...stamp },
       ];
       const { error } = await supabase.from("cash_transactions").insert(rows);
       if (error) { toast.error(error.message); return; }
@@ -659,7 +670,7 @@ function Page() {
     try {
       const from = await materializeAccount(spForm.from_id);
       if (!from) { toast.error(t('cash_flow.toast_could_not_resolve_source', 'Could not resolve source account')); return; }
-      const { error } = await supabase.rpc("record_payment", {
+      const { data: paymentId, error } = await supabase.rpc("record_payment", {
         p_party_type: "supplier",
         p_party_id: spForm.supplier_id,
         p_amount: amt,
@@ -669,6 +680,17 @@ function Page() {
         p_direction: null, // disambiguates record_payment's two overloads
       } as any);
       if (error) { toast.error(error.message); return; }
+      // record_payment always stamps "now"; the form's date was ignored, so
+      // a payment dated the 15th landed on the day it was entered. Move it
+      // (and its cash entry) to the chosen day, as the ledger dialog does.
+      const spCreated = timestampForDay(spForm.occurred_on || today());
+      if (spCreated && paymentId) {
+        const upd = await supabase.rpc("update_party_payment", {
+          _id: paymentId as string, _amount: amt, _method: from.name, _note: spForm.note || "",
+          _created_at: spCreated, _account_id: from.id,
+        } as any);
+        if (upd.error) toast.warning(t('cash_flow.toast_date_not_applied', 'Payment saved, but its date could not be set — edit it in the supplier ledger.'));
+      }
       toast.success(t('cash_flow.toast_supplier_paid', 'Supplier paid'));
       setSpOpen(false);
       qc.invalidateQueries();
