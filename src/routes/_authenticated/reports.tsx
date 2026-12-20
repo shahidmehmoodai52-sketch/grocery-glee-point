@@ -1282,13 +1282,30 @@ function Page() {
     return Array.from(map.values()).sort((a, b) => Math.abs(b.net) - Math.abs(a.net));
   }, [allSales, partyPayments, accountResolver]);
 
-  // The party payment log lists recovery and supplier payments only. A Cash
-  // Out handed to a customer isn't a party payment in that sense: it only
-  // reduces the channel's cash (see methodFlow), so it's left out here.
-  const partyLog = useMemo(
-    () => (partyPayments as any[]).filter((p) => !(p.party_type === "customer" && p.dir === "out")),
+  // Every party payment in the period, Cash Out to customers included (shown
+  // as "Out · Cash Out to customer"). It used to drop Cash Outs, so cash
+  // handed to a customer appeared in their ledger but nowhere in Reports.
+  const partyLog = partyPayments as any[];
+  // Cash handed to customers on their account: it adds to what they owe, so
+  // it is credit given just like the unpaid part of a credit sale.
+  const customerCashOuts = useMemo(
+    () => (partyPayments as any[]).filter((p) => p.party_type === "customer" && p.dir === "out"),
     [partyPayments],
   );
+  const cashOutCredit = customerCashOuts.reduce((a, p) => a + Number(p.amount || 0), 0);
+  const creditGiven = creditOut + cashOutCredit;
+  const openCashOuts = () =>
+    setDrill({
+      title: t('reports.cash_out_customers', 'Cash Out to customers (credit)'),
+      note: t('reports.cash_out_count', '{{count}} Cash Out entr(ies)', { count: customerCashOuts.length }),
+      cols: [t('sales.th_date', 'Date'), t('reports.th_party', 'Party'), t('reports.th_note', 'Note'), t('common.amount', 'Amount')],
+      rows: customerCashOuts.map((p) => [
+        new Date(p.created_at).toLocaleString(),
+        p.customers?.name ?? "—",
+        p.note || "—",
+        fmtMoney(Number(p.amount), sym),
+      ]),
+    });
 
   const debouncedSearch = useDebounced(search, 200);
   const q = debouncedSearch.trim().toLowerCase();
@@ -1369,10 +1386,18 @@ function Page() {
         <Stat icon={TrendingUp} label={t('reports.stat_revenue', 'Revenue')} value={fmtMoney(revenue, sym)} tone="primary" />
         <Stat icon={TrendingDown} label={t('reports.stat_cost_of_goods', 'Cost of goods')} value={fmtMoney(cogs, sym)} tone="destructive" />
         <Stat icon={Wallet} label={t('reports.stat_gross_profit', 'Gross profit')} value={fmtMoney(grossProfit, sym)} tone="success" />
-        <Stat icon={CreditCard} label={t('reports.stat_credit_sales', 'Credit sales')} value={fmtMoney(creditOut, sym)} tone="warning" onClick={() => {
-          setTab("invoice");
-          setSearch("status:credit");
-        }} />
+        <Stat
+          icon={CreditCard}
+          label={cashOutCredit > 0 ? t('reports.stat_credit_given', 'Credit given') : t('reports.stat_credit_sales', 'Credit sales')}
+          value={fmtMoney(creditGiven, sym)}
+          sub={cashOutCredit > 0 ? t('reports.credit_split', 'Sales {{sales}} + Cash Out {{cashOut}}', { sales: fmtMoney(creditOut, sym), cashOut: fmtMoney(cashOutCredit, sym) }) : undefined}
+          tone="warning"
+          onClick={() => {
+            if (cashOutCredit > 0 && creditOut === 0) return openCashOuts();
+            setTab("invoice");
+            setSearch("status:credit");
+          }}
+        />
         <Stat icon={TrendingDown} label={t('reports.stat_expenses_period', 'Expenses (period)')} value={fmtMoney(expensesPeriod, sym)} tone="warning" />
       </div>
 
@@ -1420,6 +1445,12 @@ function Page() {
                   setTab("invoice");
                   setSearch("status:credit");
                 }} />
+                {cashOutCredit > 0 && (
+                  <>
+                    <Row label={t('reports.cash_out_customers', 'Cash Out to customers (credit)')} value={fmtMoney(cashOutCredit, sym)} muted onClick={openCashOuts} />
+                    <Row label={t('reports.row_total_credit_given', 'Total credit given (period)')} value={fmtMoney(creditGiven, sym)} muted />
+                  </>
+                )}
                 <Row label={t('reports.row_total_purchases_period', 'Total purchases (period)')} value={fmtMoney(totalPurchases, sym)} muted onClick={openPurchases} />
                 {incentiveTotal > 0 && (
                   <Row label={t('reports.row_supplier_incentives', 'Supplier incentives')} value={`+${fmtMoney(incentiveTotal, sym)}`} onClick={openPurchases} />
@@ -1789,7 +1820,7 @@ function Page() {
                     key={p.id}
                     className="cursor-pointer hover:bg-muted/50"
                     onClick={() => setDrill({
-                      title: `${p.party_type === "customer" ? t('reports.customer_payment_title', 'Customer payment') : t('reports.supplier_payment_title', 'Supplier payment')} · ${p.customers?.name ?? p.suppliers?.name ?? "—"}`,
+                      title: `${p.party_type === "customer" ? (p.dir === "out" ? t('reports.cash_out_title', 'Cash Out to customer') : t('reports.customer_payment_title', 'Customer payment')) : t('reports.supplier_payment_title', 'Supplier payment')} · ${p.customers?.name ?? p.suppliers?.name ?? "—"}`,
                       note: new Date(p.created_at).toLocaleString(),
                       cols: [t('reports.field_col', 'Field'), t('reports.value_col', 'Value')],
                       rows: [
@@ -1904,12 +1935,13 @@ function Page() {
 }
 
 
-function Stat({ icon: Icon, label, value, tone, onClick }: any) {
+function Stat({ icon: Icon, label, value, tone, onClick, sub }: any) {
   const colors: Record<string, string> = { primary: "text-primary", success: "text-success", destructive: "text-destructive", warning: "text-warning" };
   return (
     <Card className={`p-4 ${onClick ? "cursor-pointer hover:bg-muted/50 transition-colors" : ""}`} onClick={onClick}>
       <div className="flex items-center gap-2 text-xs text-muted-foreground"><Icon className="h-3.5 w-3.5" />{label}</div>
       <div className={`text-2xl font-semibold mt-1 ${colors[tone]}`}>{value}</div>
+      {sub && <div className="text-[11px] text-muted-foreground mt-0.5">{sub}</div>}
     </Card>
   );
 }
