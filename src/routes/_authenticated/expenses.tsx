@@ -19,7 +19,7 @@ import { useSettings } from "@/hooks/use-settings";
 import { fmtMoney } from "@/lib/format";
 import { offlineFirst, cacheExpenses, insertOfflineAware } from "@/lib/offline/pos";
 import { db } from "@/lib/offline/db";
-import { localDateStr } from "@/lib/date-presets";
+import { localDateStr, timestampForDay } from "@/lib/date-presets";
 
 export const Route = createFileRoute("/_authenticated/expenses")({ component: Page });
 
@@ -62,6 +62,7 @@ function Page() {
 
   const [expOpen, setExpOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingCreatedAt, setEditingCreatedAt] = useState<string | null>(null);
   const [exp, setExp] = useState({
     person_id: "", category: "general", amount: 0, description: "",
     method: "", expense_date: today(), paid: true,
@@ -184,6 +185,10 @@ function Page() {
       payload.method = "";
     }
     if (!payload.person_id) payload.person_id = null;
+    // Cash Flow and the staff ledger order expenses by created_at; one dated
+    // the 15th but entered on the 20th must carry a 15th timestamp.
+    const createdAt = timestampForDay(payload.expense_date, editingId ? editingCreatedAt : null);
+    if (createdAt) payload.created_at = createdAt;
 
     try {
       if (editingId) {
@@ -203,6 +208,7 @@ function Page() {
 
   const openEditExpense = (r: any) => {
     setEditingId(r.id);
+    setEditingCreatedAt(r.created_at ?? null);
     // r.method holds the real account name for new-style rows, or a legacy
     // generic bucket word ("cash"/"bank"/"card"/"other") for old ones —
     // resolve either to the matching option so the dropdown pre-selects the

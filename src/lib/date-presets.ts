@@ -15,6 +15,23 @@ export function localDateStr(d: Date | string | number = new Date()): string {
   return fmt(d instanceof Date ? d : new Date(d));
 }
 
+/** created_at for an entry the user dated `ymd` (YYYY-MM-DD, shop-local).
+ *  Lists, date filters and running balances order entries by created_at, so
+ *  an entry made on the 20th but dated the 15th must carry a 15th timestamp
+ *  or it lands among the 20th's entries. Keeps the time of day of `keep`
+ *  (the row's existing created_at, when editing) or of now. Returns
+ *  `keep ?? undefined` (i.e. "don't touch it") when the day is unchanged. */
+export function timestampForDay(ymd: string | null | undefined, keep?: string | null): string | undefined {
+  if (!ymd) return keep ?? undefined;
+  const base = keep ? new Date(keep) : new Date();
+  if (fmt(base) === ymd) return keep ?? undefined;
+  const [y, m, d] = ymd.split("-").map(Number);
+  if (!y || !m || !d) return keep ?? undefined;
+  const dt = new Date(base);
+  dt.setFullYear(y, m - 1, d);
+  return dt.toISOString();
+}
+
 /** Start / end of a local calendar day as a UTC instant, for timestamp
  *  range filters. A bare "2026-11-07T00:00:00" sent to Postgres is read as
  *  UTC midnight (5 am in Pakistan), which shifted every day's range. */

@@ -28,7 +28,7 @@ import { calculatePurchaseTotals } from "@/lib/purchase-totals";
 import { PurchaseBillScannerButton, type ImportedPurchase } from "@/features/purchase-ai/BillScannerDialog";
 import { QuickAddProductDialog } from "@/components/quick-add-product-dialog";
 import { useBusinessType } from "@/hooks/use-tenant";
-import { localDateStr } from "@/lib/date-presets";
+import { localDateStr, timestampForDay } from "@/lib/date-presets";
 
 export const Route = createFileRoute("/_authenticated/purchases")({
   // Lets other pages (the supplier ledger) deep-link straight into editing
@@ -69,16 +69,7 @@ type Draft = {
  *  - New purchase dated today → undefined (the server stamps "now").
  *  - Any other day → that day at the time of day of `keep` (or now), so a
  *    back-dated purchase lands on that day and keeps a sensible order. */
-function purchaseTimestamp(ymd: string, keep?: string | null): string | undefined {
-  if (!ymd) return keep ?? undefined;
-  const base = keep ? new Date(keep) : new Date();
-  if (localDateStr(base) === ymd) return keep ?? undefined;
-  const [y, m, d] = ymd.split("-").map(Number);
-  if (!y || !m || !d) return keep ?? undefined;
-  const dt = new Date(base);
-  dt.setFullYear(y, m - 1, d);
-  return dt.toISOString();
-}
+const purchaseTimestamp = timestampForDay;
 
 const emptyDraft: Draft = { open: false, supplier: "none", lines: [], tax: 0, taxMode: "amt", discount: 0, discountMode: "amt", paid: 0, note: "", date: localDateStr(), paySource: "", incentive: 0 };
 
