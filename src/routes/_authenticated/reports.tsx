@@ -1282,10 +1282,14 @@ function Page() {
     return Array.from(map.values()).sort((a, b) => Math.abs(b.net) - Math.abs(a.net));
   }, [allSales, partyPayments, accountResolver]);
 
-  // Every party payment in the period, Cash Out to customers included (shown
-  // as "Out · Cash Out to customer"). It used to drop Cash Outs, so cash
-  // handed to a customer appeared in their ledger but nowhere in Reports.
-  const partyLog = partyPayments as any[];
+  // The party payment log is for seeing where recovery came from (and what
+  // was paid to suppliers). A Cash Out handed to a customer is credit given,
+  // not recovery — it is shown under credit (tile + P&L), so it stays out of
+  // this log.
+  const partyLog = useMemo(
+    () => (partyPayments as any[]).filter((p) => !(p.party_type === "customer" && p.dir === "out")),
+    [partyPayments],
+  );
   // Cash handed to customers on their account: it adds to what they owe, so
   // it is credit given just like the unpaid part of a credit sale.
   const customerCashOuts = useMemo(
