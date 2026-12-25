@@ -42,6 +42,13 @@ import {
   resolveTenantTimezone,
 } from "@/lib/offline/analytics";
 
+/** Same rule as the customer ledger: a linked cash entry's direction decides,
+ *  otherwise a note starting "Cash Out". */
+function isCashOut(direction: string | null | undefined, note: string | null | undefined): boolean {
+  if (direction === "in" || direction === "out") return direction === "out";
+  return /^\s*cash\s*out\b/i.test(String(note ?? ""));
+}
+
 export const Route = createFileRoute("/_authenticated/dashboard")({ component: Page });
 
 const SPLIT_PAYMENT_PREFIX = "split:";
@@ -275,6 +282,43 @@ function Page() {
       ),
   });
 
+  // Cash handed to a customer on their account ("Cash Out") adds to what
+  // they owe exactly like an unpaid credit sale, so it counts as credit
+  // given here too. Shown as rows next to the credit invoices.
+  const { data: cashOutRows = [] } = useQuery({
+    queryKey: ["dash-customer-cash-out", fromISO, toISO],
+    queryFn: () =>
+      offlineFirst<any[]>(
+        async () => {
+          const { data, error } = await supabase.from("party_payments")
+            .select("id,party_id,amount,note,created_at,cash_transactions(direction)")
+            .eq("party_type", "customer")
+            .neq("method", "discount")
+            .gte("created_at", fromISO).lte("created_at", toISO);
+          if (error) throw error;
+          const outs = (data ?? []).filter((p: any) => isCashOut(p.cash_transactions?.direction, p.note));
+          const ids = [...new Set(outs.map((p: any) => p.party_id).filter(Boolean))];
+          const names = new Map<string, string>();
+          if (ids.length) {
+            const { data: cs } = await supabase.from("customers").select("id,name").in("id", ids);
+            for (const c of cs ?? []) names.set((c as any).id, (c as any).name);
+          }
+          return outs.map((p: any) => ({ ...p, customer_name: names.get(p.party_id) ?? null }));
+        },
+        async () => {
+          const rows = (await offlineDb().party_payments.where("created_at").between(fromISO, toISO, true, true).toArray())
+            .filter((r: any) => r._deleted !== 1 && r.party_type === "customer" && r.method !== "discount");
+          const out: any[] = [];
+          for (const r of rows as any[]) {
+            const tx = r.cash_transaction_id ? await offlineDb().cash_transactions.get(r.cash_transaction_id) : null;
+            if (!isCashOut((tx as any)?.direction, r.note)) continue;
+            out.push({ ...r, customer_name: r.party_id ? ((await offlineDb().customers.get(r.party_id))?.name ?? null) : null });
+          }
+          return out;
+        },
+      ),
+  });
+
   const { data: purchases = [] } = useQuery({
     queryKey: ["dash-purchases-detail", fromISO, toISO],
     queryFn: () =>
@@ -331,7 +375,23 @@ function Page() {
   });
 
   const revenue = Number(stats?.sales_total || 0);
-  const creditSales = Number(stats?.credit_sales_total || 0);
+  const creditSalesOnly = Number(stats?.credit_sales_total || 0);
+  const cashOutTotal = (cashOutRows as any[]).reduce((a, p) => a + Number(p.amount || 0), 0);
+  // Credit given = unpaid part of credit sales + Cash Out to customers.
+  const creditSales = creditSalesOnly + cashOutTotal;
+  // Credit invoices and Cash Outs as one newest-first list (a Cash Out is a
+  // row with nothing paid against it).
+  const creditList = useMemo(
+    () =>
+      [
+        ...(creditRows as any[]),
+        ...(cashOutRows as any[]).map((p: any) => ({
+          id: p.id, invoice_no: "Cash Out", created_at: p.created_at, total: Number(p.amount || 0), paid: 0,
+          customer_id: p.party_id ?? null, customer_name: p.customer_name, isCashOut: true,
+        })),
+      ].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))),
+    [creditRows, cashOutRows],
+  );
   const prevRevenue = Number(prevStats?.sales_total || 0);
 
   // Gross profit = revenue − cost of goods sold only. Kept identical to
@@ -414,7 +474,7 @@ function Page() {
   // only so it fits on the card.
   const creditWho = useMemo(() => {
     const due = new Map<string, number>();
-    for (const r of creditRows as any[]) {
+    for (const r of creditList as any[]) {
       const left = Number(r.total || 0) - Number(r.paid || 0);
       if (left <= 0) continue;
       const short = String(r.customer_name || "Walk-in").trim().split(/\s+/)[0].slice(0, 12);
@@ -424,7 +484,7 @@ function Page() {
     if (!top.length) return "";
     const shown = top.slice(0, 2).map(([n, v]) => `${n} ${fmtMoney(v, sym)}`).join(" · ");
     return top.length > 2 ? `${shown} +${top.length - 2}` : shown;
-  }, [creditRows, sym]);
+  }, [creditList, sym]);
 
   const rangeLabel = preset === "custom"
     ? `${format(from, "MMM d")} – ${format(to, "MMM d, yyyy")}`
@@ -440,10 +500,10 @@ function Page() {
           rows: sales.map((s:any)=>[fmtDateStr(s.created_at), displayPaymentMethod(s.payment_method)||"-", s.status||"-", fmtMoney(Number(s.total), sym)]),
           total: fmtMoney(revenue, sym) };
       case "credit":
-        return { title: `Credit sales · ${rangeLabel}`, cols: ["Date", "Invoice", "Customer", "Total", "Paid", "Due"],
-          rows: (creditRows as any[]).map((s:any)=>[fmtDateStr(s.created_at), s.invoice_no||"-", s.customer_name || "Walk-in", fmtMoney(Number(s.total), sym), fmtMoney(Number(s.paid), sym), fmtMoney(Number(s.total) - Number(s.paid), sym)]),
+        return { title: `${cashOutTotal > 0 ? "Credit given (sales + Cash Out)" : "Credit sales"} · ${rangeLabel}`, cols: ["Date", "Invoice", "Customer", "Total", "Paid", "Due"],
+          rows: (creditList as any[]).map((s:any)=>[fmtDateStr(s.created_at), s.invoice_no||"-", s.customer_name || "Walk-in", fmtMoney(Number(s.total), sym), fmtMoney(Number(s.paid), sym), fmtMoney(Number(s.total) - Number(s.paid), sym)]),
           // Clicking a row opens that customer's ledger.
-          rowLinks: (creditRows as any[]).map((s:any) => s.customer_id ?? null),
+          rowLinks: (creditList as any[]).map((s:any) => s.customer_id ?? null),
           total: fmtMoney(creditSales, sym) };
       case "grossProfit":
         return { title: `Gross profit · ${rangeLabel}`, cols: ["Metric", "Amount"],
@@ -486,7 +546,7 @@ function Page() {
           total: fmtMoney(netRevenue, sym) };
     }
     return null;
-  }, [detailKey, sales, creditRows, purchases, saleReturns, products, revenue, profit, purchTotal, returnsTotal, netRevenue, inventoryValueAgg, sym, rangeLabel, salesProfit, returnsLoss, incentiveTotal, expensesTotal, cogs, grossProfit, discountTotal]);
+  }, [detailKey, sales, creditList, cashOutTotal, purchases, saleReturns, products, revenue, profit, purchTotal, returnsTotal, netRevenue, inventoryValueAgg, sym, rangeLabel, salesProfit, returnsLoss, incentiveTotal, expensesTotal, cogs, grossProfit, discountTotal]);
 
   return (
     <div className="p-6 space-y-6">
@@ -551,8 +611,13 @@ function Page() {
           delta={dRevenue} sub={t('dashboard.kpi_before_returns', 'Before returns')} tone="info"
         />
         <Kpi onClick={() => setDetailKey("credit")}
-          icon={CreditCard} label={t('dashboard.kpi_credit_sales', 'Credit sales')} value={fmtMoney(creditSales, sym)}
-          sub={creditWho || t('dashboard.kpi_unpaid_portion', 'Unpaid portion')} tone="warning"
+          icon={CreditCard}
+          label={cashOutTotal > 0 ? t('dashboard.kpi_credit_given', 'Credit given') : t('dashboard.kpi_credit_sales', 'Credit sales')}
+          value={fmtMoney(creditSales, sym)}
+          sub={cashOutTotal > 0
+            ? t('dashboard.kpi_credit_split', 'Sales {{sales}} + Cash Out {{cashOut}}', { sales: fmtMoney(creditSalesOnly, sym), cashOut: fmtMoney(cashOutTotal, sym) })
+            : (creditWho || t('dashboard.kpi_unpaid_portion', 'Unpaid portion'))}
+          tone="warning"
         />
         <Kpi onClick={() => setDetailKey("returns")}
           icon={Undo2} label={t('dashboard.kpi_returns', 'Returns')} value={`- ${fmtMoney(returnsTotal, sym)}`}
