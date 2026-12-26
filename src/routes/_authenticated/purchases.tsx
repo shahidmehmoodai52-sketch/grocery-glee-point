@@ -28,7 +28,7 @@ import { calculatePurchaseTotals } from "@/lib/purchase-totals";
 import { PurchaseBillScannerButton, type ImportedPurchase } from "@/features/purchase-ai/BillScannerDialog";
 import { QuickAddProductDialog } from "@/components/quick-add-product-dialog";
 import { useBusinessType } from "@/hooks/use-tenant";
-import { localDateStr, timestampForDay } from "@/lib/date-presets";
+import { localDateStr, entryTimestamp, localTimeStr } from "@/lib/date-presets";
 
 export const Route = createFileRoute("/_authenticated/purchases")({
   // Lets other pages (the supplier ledger) deep-link straight into editing
@@ -59,17 +59,13 @@ type Draft = {
   paid: number;
   note: string;
   date: string;
+  /** "HH:mm" chosen on the form; empty = the time it is saved (or, when
+   *  editing, the purchase's own time). */
+  time?: string;
   paySource?: string;
   /** Supplier bonus for hitting a target — reporting only, never part of the bill. */
   incentive?: number;
 };
-/** Timestamp for a purchase dated `ymd` (YYYY-MM-DD, shop-local).
- *  - Same day as `keep` (the purchase's existing timestamp, when editing) →
- *    `keep` unchanged, so re-saving doesn't reset the time of day.
- *  - New purchase dated today → undefined (the server stamps "now").
- *  - Any other day → that day at the time of day of `keep` (or now), so a
- *    back-dated purchase lands on that day and keeps a sensible order. */
-const purchaseTimestamp = timestampForDay;
 
 const emptyDraft: Draft = { open: false, supplier: "none", lines: [], tax: 0, taxMode: "amt", discount: 0, discountMode: "amt", paid: 0, note: "", date: localDateStr(), paySource: "", incentive: 0 };
 
@@ -270,6 +266,7 @@ function Page() {
       editingCreatedAt: p.created_at ?? null,
       supplier: p.supplier_id ?? "none",
       date: p.created_at ? localDateStr(p.created_at) : today,
+      time: p.created_at ? localTimeStr(p.created_at) : "",
       lines: formattedLines,
       tax: Number(p.tax || 0),
       taxMode: "amt",
@@ -862,7 +859,7 @@ function Page() {
       note,
       payment_method: account.name,
       account_id: account.id ?? undefined,
-      created_at: purchaseTimestamp(date, editingId ? ((draft as any).editingCreatedAt ?? null) : null),
+      created_at: entryTimestamp(date, draft.time, editingId ? ((draft as any).editingCreatedAt ?? null) : null),
       items: (() => {
         // Distribute bill discount across lines proportionally
         let remainingDiscount = billDiscountAmt;
@@ -1295,14 +1292,24 @@ function Page() {
                     {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
                 </div>
-                <div className="w-full sm:w-[180px] shrink-0">
-                  <Label className="text-xs">{t('purchases.purchase_date_label', 'Purchase date')}</Label>
-                  <Input
-                    type="date"
-                    value={date || today}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="h-9"
-                  />
+                <div className="w-full sm:w-[260px] shrink-0">
+                  <Label className="text-xs">{t('purchases.purchase_date_time_label', 'Purchase date & time')}</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      type="date"
+                      value={date || today}
+                      onChange={(e) => setDate(e.target.value)}
+                      className="h-9 flex-1"
+                    />
+                    <Input
+                      type="time"
+                      aria-label={t('common.time', 'Time')}
+                      title={t('purchases.time_hint', 'Leave empty to use the time it is saved')}
+                      value={draft.time ?? ""}
+                      onChange={(e) => setDraft((d) => ({ ...d, time: e.target.value }))}
+                      className="h-9 w-[7.5rem]"
+                    />
+                  </div>
                 </div>
               </div>
             </div>

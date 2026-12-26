@@ -25,7 +25,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { RangeCalendar } from "@/components/range-calendar";
 import { CalendarIcon } from "lucide-react";
-import { PRESETS, rangeFor, localDateStr, localDayStartIso, localDayEndIso, timestampForDay, type DatePreset } from "@/lib/date-presets";
+import { PRESETS, rangeFor, localDateStr, localDayStartIso, localDayEndIso, entryTimestamp, localTimeStr, type DatePreset } from "@/lib/date-presets";
 import { cn } from "@/lib/utils";
 import { fetchAll } from "@/lib/supabase-page";
 
@@ -553,7 +553,7 @@ function Page() {
 
   const openTxCreate = (dir?: "in" | "out", accId?: string) => {
     setEditingTxId(null);
-    setTxForm({ ...emptyTx, direction: dir ?? "in", account_id: accId ?? (accounts[0]?.id ?? "") });
+    setTxForm({ ...emptyTx, occurred_on: today(), time: localTimeStr(), direction: dir ?? "in", account_id: accId ?? (accounts[0]?.id ?? "") });
     setTxOpen(true);
   };
   const openTxEdit = (t: Tx) => {
@@ -561,7 +561,7 @@ function Page() {
     setEditingTxCreatedAt(t.created_at ?? null);
     setTxForm({
       account_id: t.account_id, direction: t.direction, amount: Number(t.amount),
-      occurred_on: t.occurred_on, category: t.category, reference: t.reference ?? "", notes: t.notes ?? "",
+      occurred_on: t.occurred_on, time: t.created_at ? localTimeStr(t.created_at) : "", category: t.category, reference: t.reference ?? "", notes: t.notes ?? "",
       payment_method: methodOf(t),
     });
     setTxOpen(true);
@@ -573,7 +573,7 @@ function Page() {
     // The ledger lists, filters and balances by created_at: an entry dated
     // the 15th but added on the 20th must carry a 15th timestamp, or it
     // shows the 15th's date while sitting among the 20th's entries.
-    const createdAt = timestampForDay(occurredOn, editingTxId ? editingTxCreatedAt : null);
+    const createdAt = entryTimestamp(occurredOn, (txForm as any).time, editingTxId ? editingTxCreatedAt : null);
     const payload = {
       account_id: txForm.account_id,
       direction: txForm.direction,
@@ -603,8 +603,8 @@ function Page() {
     qc.invalidateQueries({ queryKey: ["cash-transactions"] });
   };
 
-  const openTransfer = () => { setTfForm({ ...emptyTransfer }); setTfOpen(true); };
-  const openSupplierPay = () => { setSpForm({ ...emptySupplierPay }); setSpOpen(true); };
+  const openTransfer = () => { setTfForm({ ...emptyTransfer, occurred_on: today(), time: localTimeStr() }); setTfOpen(true); };
+  const openSupplierPay = () => { setSpForm({ ...emptySupplierPay, occurred_on: today(), time: localTimeStr() }); setSpOpen(true); };
 
   // Turn an "auto:<method>" bucket into a real cash_accounts row so it can be referenced by FK
   const materializeAccount = async (id: string): Promise<{ id: string; name: string } | null> => {
@@ -646,7 +646,7 @@ function Page() {
       if (!from || !to) { toast.error(t('cash_flow.toast_could_not_resolve_accounts', 'Could not resolve accounts')); return; }
       const groupId = (crypto as any).randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
       const tfDay = tfForm.occurred_on || today();
-      const tfCreated = timestampForDay(tfDay);
+      const tfCreated = entryTimestamp(tfDay, (tfForm as any).time);
       const stamp = tfCreated ? { created_at: tfCreated } : {};
       const rows = [
         { account_id: from.id, direction: "out", amount: amt, occurred_on: tfDay, category: "transfer", notes: tfForm.notes || null, transfer_group_id: groupId, ...stamp },
@@ -683,8 +683,11 @@ function Page() {
       // record_payment always stamps "now"; the form's date was ignored, so
       // a payment dated the 15th landed on the day it was entered. Move it
       // (and its cash entry) to the chosen day, as the ledger dialog does.
-      const spCreated = timestampForDay(spForm.occurred_on || today());
-      if (spCreated && paymentId) {
+      const spCreated = entryTimestamp(spForm.occurred_on || today(), (spForm as any).time);
+      // Only when it really differs from "now" (the form pre-fills the
+      // current time): update_party_payment is admin-only, so a cashier's
+      // ordinary same-minute payment shouldn't trip it.
+      if (spCreated && paymentId && Math.abs(new Date(spCreated).getTime() - Date.now()) > 120_000) {
         const upd = await supabase.rpc("update_party_payment", {
           _id: paymentId as string, _amount: amt, _method: from.name, _note: spForm.note || "",
           _created_at: spCreated, _account_id: from.id,
@@ -1086,8 +1089,11 @@ function Page() {
                 </Select>
               </div>
               <div>
-                <Label>{t('cash_flow.date_label', 'Date')}</Label>
-                <Input type="date" value={txForm.occurred_on} onChange={(e) => setTxForm((f: any) => ({ ...f, occurred_on: e.target.value }))} />
+                <Label>{t('cash_flow.date_time_label', 'Date & time')}</Label>
+                <div className="flex gap-2">
+                  <Input type="date" className="flex-1" value={txForm.occurred_on} onChange={(e) => setTxForm((f: any) => ({ ...f, occurred_on: e.target.value }))} />
+                  <Input type="time" className="w-[7.5rem]" aria-label={t('common.time', 'Time')} value={(txForm as any).time ?? ""} onChange={(e) => setTxForm((f: any) => ({ ...f, time: e.target.value }))} />
+                </div>
               </div>
             </div>
             <div>
@@ -1205,8 +1211,11 @@ function Page() {
                 <Input type="number" step="0.01" value={tfForm.amount} onChange={(e) => setTfForm((f: any) => ({ ...f, amount: e.target.value }))} />
               </div>
               <div>
-                <Label>{t('cash_flow.date_label', 'Date')}</Label>
-                <Input type="date" value={tfForm.occurred_on} onChange={(e) => setTfForm((f: any) => ({ ...f, occurred_on: e.target.value }))} />
+                <Label>{t('cash_flow.date_time_label', 'Date & time')}</Label>
+                <div className="flex gap-2">
+                  <Input type="date" className="flex-1" value={tfForm.occurred_on} onChange={(e) => setTfForm((f: any) => ({ ...f, occurred_on: e.target.value }))} />
+                  <Input type="time" className="w-[7.5rem]" aria-label={t('common.time', 'Time')} value={(tfForm as any).time ?? ""} onChange={(e) => setTfForm((f: any) => ({ ...f, time: e.target.value }))} />
+                </div>
               </div>
             </div>
             <div>
@@ -1275,8 +1284,11 @@ function Page() {
                 <Input type="number" step="0.01" value={spForm.amount} onChange={(e) => setSpForm((f: any) => ({ ...f, amount: e.target.value }))} />
               </div>
               <div>
-                <Label>{t('cash_flow.date_label', 'Date')}</Label>
-                <Input type="date" value={spForm.occurred_on} onChange={(e) => setSpForm((f: any) => ({ ...f, occurred_on: e.target.value }))} />
+                <Label>{t('cash_flow.date_time_label', 'Date & time')}</Label>
+                <div className="flex gap-2">
+                  <Input type="date" className="flex-1" value={spForm.occurred_on} onChange={(e) => setSpForm((f: any) => ({ ...f, occurred_on: e.target.value }))} />
+                  <Input type="time" className="w-[7.5rem]" aria-label={t('common.time', 'Time')} value={(spForm as any).time ?? ""} onChange={(e) => setSpForm((f: any) => ({ ...f, time: e.target.value }))} />
+                </div>
               </div>
             </div>
             <div>

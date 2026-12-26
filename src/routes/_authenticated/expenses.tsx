@@ -19,7 +19,7 @@ import { useSettings } from "@/hooks/use-settings";
 import { fmtMoney } from "@/lib/format";
 import { offlineFirst, cacheExpenses, insertOfflineAware } from "@/lib/offline/pos";
 import { db } from "@/lib/offline/db";
-import { localDateStr, timestampForDay } from "@/lib/date-presets";
+import { localDateStr, entryTimestamp, localTimeStr } from "@/lib/date-presets";
 
 export const Route = createFileRoute("/_authenticated/expenses")({ component: Page });
 
@@ -63,6 +63,7 @@ function Page() {
   const [expOpen, setExpOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingCreatedAt, setEditingCreatedAt] = useState<string | null>(null);
+  const [expTime, setExpTime] = useState<string>("");
   const [exp, setExp] = useState({
     person_id: "", category: "general", amount: 0, description: "",
     method: "", expense_date: today(), paid: true,
@@ -187,7 +188,7 @@ function Page() {
     if (!payload.person_id) payload.person_id = null;
     // Cash Flow and the staff ledger order expenses by created_at; one dated
     // the 15th but entered on the 20th must carry a 15th timestamp.
-    const createdAt = timestampForDay(payload.expense_date, editingId ? editingCreatedAt : null);
+    const createdAt = entryTimestamp(payload.expense_date, expTime, editingId ? editingCreatedAt : null);
     if (createdAt) payload.created_at = createdAt;
 
     try {
@@ -209,6 +210,7 @@ function Page() {
   const openEditExpense = (r: any) => {
     setEditingId(r.id);
     setEditingCreatedAt(r.created_at ?? null);
+    setExpTime(r.created_at ? localTimeStr(r.created_at) : "");
     // r.method holds the real account name for new-style rows, or a legacy
     // generic bucket word ("cash"/"bank"/"card"/"other") for old ones —
     // resolve either to the matching option so the dropdown pre-selects the
@@ -308,8 +310,10 @@ function Page() {
           </Dialog>
           <Dialog open={expOpen} onOpenChange={(open) => {
             setExpOpen(open);
+            if (open && !editingId) setExpTime(localTimeStr());
             if (!open) {
               setEditingId(null);
+              setEditingCreatedAt(null);
               setExp({ person_id: "", category: "general", amount: 0, description: "", method: "", expense_date: today(), paid: true });
             }
           }}>
@@ -329,7 +333,7 @@ function Page() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div><Label>{t('sales.th_date', 'Date')}</Label><Input type="date" value={exp.expense_date} onChange={(e) => setExp({ ...exp, expense_date: e.target.value })} /></div>
+                  <div><Label>{t('cash_flow.date_time_label', 'Date & time')}</Label><div className="flex gap-2"><Input type="date" className="flex-1" value={exp.expense_date} onChange={(e) => setExp({ ...exp, expense_date: e.target.value })} /><Input type="time" className="w-[7.5rem]" aria-label={t('common.time', 'Time')} value={expTime} onChange={(e) => setExpTime(e.target.value)} /></div></div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>

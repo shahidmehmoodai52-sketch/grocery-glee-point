@@ -32,6 +32,28 @@ export function timestampForDay(ymd: string | null | undefined, keep?: string | 
   return dt.toISOString();
 }
 
+/** Local time of day as "HH:mm", for <input type="time">. */
+export function localTimeStr(d: Date | string | number = new Date()): string {
+  const x = d instanceof Date ? d : new Date(d);
+  return `${String(x.getHours()).padStart(2, "0")}:${String(x.getMinutes()).padStart(2, "0")}`;
+}
+
+/** created_at for an entry the user dated `ymd` at `hhmm` (both shop-local).
+ *  - Editing (`keep` = the row's created_at) with date and time unchanged →
+ *    `keep`, so re-saving never reshuffles same-minute entries.
+ *  - No time given → same as timestampForDay (keeps the time of day).
+ *  - Otherwise that day at that time (seconds kept from `keep`, else 0). */
+export function entryTimestamp(ymd: string | null | undefined, hhmm: string | null | undefined, keep?: string | null): string | undefined {
+  if (!hhmm || !/^\d{1,2}:\d{2}$/.test(hhmm)) return timestampForDay(ymd, keep);
+  const day = ymd || (keep ? fmt(new Date(keep)) : fmt(new Date()));
+  if (keep && fmt(new Date(keep)) === day && localTimeStr(keep) === hhmm) return keep;
+  const [y, m, d] = day.split("-").map(Number);
+  const [hh, mm] = hhmm.split(":").map(Number);
+  if (!y || !m || !d) return keep ?? undefined;
+  const secs = keep ? new Date(keep).getSeconds() : 0;
+  return new Date(y, m - 1, d, hh, mm, secs).toISOString();
+}
+
 /** Start / end of a local calendar day as a UTC instant, for timestamp
  *  range filters. A bare "2026-11-07T00:00:00" sent to Postgres is read as
  *  UTC midnight (5 am in Pakistan), which shifted every day's range. */
